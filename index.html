@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Calory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+      background-color: #F5F5F7;
+      color: #1D1D1F;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .apple-card {
+      background: #FFFFFF;
+      border-radius: 24px;
+      border: 1px solid rgba(0, 0, 0, 0.04);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+    }
+    .apple-btn {
+      background: #0071E3;
+      color: #FFFFFF;
+      transition: all 0.15s ease;
+    }
+    .apple-btn:active { transform: scale(0.97); opacity: 0.9; }
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="pb-28">
+
+  <!-- 顶部栏：Apple 极简风 + 最显眼 Hi 用户名 + 右上角免密头像 -->
+  <header class="sticky top-0 z-30 bg-[#F5F5F7]/85 backdrop-blur-md px-5 pt-5 pb-3 max-w-md mx-auto">
+    <div class="flex justify-between items-center">
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-2xl font-bold tracking-tight text-[#1D1D1F]">
+            Hi, <span id="heroUserName" class="text-[#0071E3]">我</span> 👋
+          </h1>
+          <span id="statusBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">演示</span>
+        </div>
+        <p class="text-xs text-[#86868B] mt-0.5">
+          <span class="font-semibold text-[#1D1D1F]">Calory</span> · <span id="currentDateDisplay"></span>
+        </p>
+      </div>
+
+      <!-- 右上角 (Alto Destra) 同步 + 头像胶囊 -->
+      <div class="flex items-center gap-2 relative">
+        <button onclick="fetchData()" class="p-2.5 bg-white rounded-full border border-black/5 text-[#1D1D1F] active:scale-95 transition" title="同步">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        </button>
+
+        <button onclick="toggleUserMenu(event)" id="avatarTrigger" class="flex items-center gap-1.5 bg-white pl-2.5 pr-3 py-1.5 rounded-full border border-black/5 shadow-2xs active:scale-95 transition">
+          <span id="headerAvatar" class="text-lg leading-none">🐼</span>
+          <svg class="w-3.5 h-3.5 text-[#86868B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"></path></svg>
+        </button>
+
+        <!-- 悬浮身份切换小窗 -->
+        <div id="userPopover" class="hidden absolute right-0 top-12 w-44 bg-white rounded-2xl shadow-xl border border-black/5 p-2 z-50">
+          <div class="px-2.5 py-1 text-[10px] font-medium text-[#86868B]">切换身份（免密记住）</div>
+          <div id="popoverUserList" class="space-y-1 my-1"></div>
+          <button onclick="switchTab('settings'); closeUserMenu();" class="w-full text-left px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-[#0071E3] hover:bg-blue-50 border-t border-slate-100 mt-1 pt-2">
+            + 管理成员名单
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-md mx-auto px-5">
+
+    <!-- ==================== 页面 1：今日记录 ==================== -->
+    <div id="tab-home" class="space-y-4">
+      <section class="apple-card p-6">
+        <div class="flex items-center justify-between">
+          <div class="space-y-2.5">
+            <div>
+              <p class="text-xs text-[#86868B] font-medium">还可以吃 (kcal)</p>
+              <p id="remainingCal" class="text-4xl font-bold text-[#1D1D1F] tracking-tight mt-0.5">1,800</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-[#86868B]">
+              <span>摄入 <b id="intakeCal" class="text-[#1D1D1F]">0</b></span>
+              <span class="text-slate-200">|</span>
+              <span class="text-emerald-600">消耗 <b id="exerciseCal">0</b></span>
+            </div>
+          </div>
+
+          <div class="relative w-24 h-24 flex items-center justify-center">
+            <canvas id="calorieRing"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span id="percentText" class="text-sm font-bold text-[#0071E3]">0%</span>
+              <span class="text-[9px] text-[#86868B]">预算</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 三大营养素 -->
+        <div class="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-slate-100">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-[#86868B]">碳水</span>
+              <span class="font-semibold text-[#1D1D1F]"><span id="carbsVal">0</span>/<span id="carbsTarget">200</span>g</span>
+            </div>
+            <div class="h-1.5 bg-[#F5F5F7] rounded-full overflow-hidden">
+              <div id="carbsBar" class="h-full bg-amber-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-[#86868B]">蛋白</span>
+              <span class="font-semibold text-[#1D1D1F]"><span id="proteinVal">0</span>/<span id="proteinTarget">120</span>g</span>
+            </div>
+            <div class="h-1.5 bg-[#F5F5F7] rounded-full overflow-hidden">
+              <div id="proteinBar" class="h-full bg-[#0071E3] rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-[#86868B]">脂肪</span>
+              <span class="font-semibold text-[#1D1D1F]"><span id="fatVal">0</span>/<span id="fatTarget">60</span>g</span>
+            </div>
+            <div class="h-1.5 bg-[#F5F5F7] rounded-full overflow-hidden">
+              <div id="fatBar" class="h-full bg-rose-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI 结果一键粘贴解析 -->
+      <section class="apple-card p-3.5 flex items-center gap-2">
+        <button onclick="copyPrompt()" class="p-2 bg-blue-50 text-[#0071E3] rounded-xl text-xs font-semibold shrink-0">✨ 指令</button>
+        <input id="aiPasteInput" type="text" placeholder="粘贴 AI 结果: 午餐 | 牛肉面 | 550..." 
+          class="flex-1 bg-[#F5F5F7] text-xs px-3 py-2 rounded-xl border border-transparent focus:outline-none focus:border-[#0071E3]">
+        <button onclick="parseAndFill()" class="px-3.5 py-2 apple-btn text-xs font-semibold rounded-xl shrink-0">
+          解析
+        </button>
+      </section>
+
+      <!-- 今日明细（支持修改与删除） -->
+      <section>
+        <div class="flex justify-between items-center mb-2.5 px-1">
+          <h2 class="text-xs font-semibold text-[#86868B] tracking-wider">今日明细</h2>
+          <span id="recordCount" class="text-[11px] text-[#86868B]">0 笔</span>
+        </div>
+        <div id="mealList" class="space-y-2.5"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 页面 2：今日排行榜 ==================== -->
+    <div id="tab-rank" class="hidden space-y-4">
+      <section class="apple-card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-[#1D1D1F]">🏆 今日自律榜</h2>
+          <span class="text-[11px] text-[#86868B]">按运动与控卡综合排名</span>
+        </div>
+        <div id="leaderboardList" class="space-y-3"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 页面 3：近 7 日趋势 ==================== -->
+    <div id="tab-trend" class="hidden space-y-4">
+      <section class="apple-card p-5">
+        <h2 class="text-base font-bold text-[#1D1D1F] mb-1">📊 近 7 日净热量</h2>
+        <p class="text-xs text-[#86868B] mb-4"><span id="trendUserLabel">我</span> 的每日饮食减去运动消耗</p>
+        <div class="h-56">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== 页面 4：设置 ==================== -->
+    <div id="tab-settings" class="hidden space-y-4">
+      <section class="apple-card p-5 space-y-4">
+        <h2 class="text-base font-bold text-[#1D1D1F]">⚙️ 成员与系统设置</h2>
+
+        <div class="bg-[#F5F5F7] p-3.5 rounded-2xl">
+          <label class="text-xs font-semibold text-[#1D1D1F] block mb-1">👥 成员列表（逗号分隔）</label>
+          <input id="cfgUsers" type="text" placeholder="我, 搭子, 家人" class="w-full bg-white px-3 py-2 rounded-xl text-xs border border-slate-200 focus:outline-none">
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-[#86868B] block mb-1">Google Web App URL</label>
+            <input id="cfgUrl" type="password" placeholder="https://script.google.com/macros/s/..." class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs border border-slate-200">
+          </div>
+          <div>
+            <label class="text-xs text-[#86868B] block mb-1">共用暗号 (SECRET_TOKEN)</label>
+            <input id="cfgToken" type="password" placeholder="calory_secret_123" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs border border-slate-200">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+          <div>
+            <label class="text-[11px] text-[#86868B] block mb-1">每日预算 (kcal)</label>
+            <input id="cfgCal" type="number" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs border border-slate-200">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#86868B] block mb-1">蛋白质目标 (g)</label>
+            <input id="cfgProtein" type="number" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs border border-slate-200">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#86868B] block mb-1">碳水目标 (g)</label>
+            <input id="cfgCarbs" type="number" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs border border-slate-200">
+          </div>
+          <div>
+            <label class="text-[11px] text-[#86868B] block mb-1">脂肪目标 (g)</label>
+            <input id="cfgFat" type="number" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-xs border border-slate-200">
+          </div>
+        </div>
+
+        <button onclick="saveSettings()" class="w-full py-3 apple-btn text-sm font-semibold rounded-2xl">
+          保存并同步
+        </button>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- 底部导航栏 -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-black/5 z-30">
+    <div class="max-w-md mx-auto px-4 h-16 flex items-center justify-around">
+      <button onclick="switchTab('home')" id="nav-home" class="nav-item flex flex-col items-center gap-0.5 text-[#0071E3]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+        <span class="text-[10px] font-semibold">记录</span>
+      </button>
+
+      <button onclick="switchTab('rank')" id="nav-rank" class="nav-item flex flex-col items-center gap-0.5 text-[#86868B]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+        <span class="text-[10px] font-semibold">排行</span>
+      </button>
+
+      <!-- 中央新增按钮 -->
+      <button onclick="openAddModal()" class="w-12 h-12 -mt-5 apple-btn rounded-full shadow-lg shadow-blue-500/30 flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+      </button>
+
+      <button onclick="switchTab('trend')" id="nav-trend" class="nav-item flex flex-col items-center gap-0.5 text-[#86868B]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path></svg>
+        <span class="text-[10px] font-semibold">趋势</span>
+      </button>
+
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-item flex flex-col items-center gap-0.5 text-[#86868B]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        <span class="text-[10px] font-semibold">设置</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 弹窗：新增 / 编辑同一套表单 -->
+  <div id="addModal" class="fixed inset-0 bg-black/30 backdrop-blur-xs z-40 hidden flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 id="modalTitle" class="text-base font-bold text-[#1D1D1F]">记一笔 · <span id="modalUserBadge" class="text-[#0071E3]">我</span></h3>
+        <button onclick="closeAddModal()" class="text-[#86868B] hover:text-[#1D1D1F] text-xl">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-4 gap-2">
+        <button type="button" onclick="selectMeal('早餐')" class="meal-btn py-2 rounded-xl text-xs font-semibold border border-slate-200">🌅 早餐</button>
+        <button type="button" onclick="selectMeal('午餐')" class="meal-btn py-2 rounded-xl text-xs font-semibold border border-[#0071E3] bg-blue-50 text-[#0071E3]">☀️ 午餐</button>
+        <button type="button" onclick="selectMeal('晚餐')" class="meal-btn py-2 rounded-xl text-xs font-semibold border border-slate-200">🌙 晚餐</button>
+        <button type="button" onclick="selectMeal('加餐')" class="meal-btn py-2 rounded-xl text-xs font-semibold border border-slate-200">🍎 加餐</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="text-xs text-[#86868B] block mb-1">食物 / 运动名称</label>
+          <input id="inputFood" type="text" placeholder="例如：香煎鸡胸肉沙拉" class="w-full bg-[#F5F5F7] px-3.5 py-2.5 rounded-xl text-sm border border-transparent focus:outline-none focus:border-[#0071E3]">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-[#86868B] block mb-1">摄入热量 (kcal)</label>
+            <input id="inputCal" type="number" placeholder="0" class="w-full bg-[#F5F5F7] px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-transparent focus:outline-none focus:border-[#0071E3]">
+          </div>
+          <div>
+            <label class="text-xs text-emerald-600 block mb-1">运动消耗 (kcal)</label>
+            <input id="inputExercise" type="number" placeholder="0" class="w-full bg-emerald-50/60 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 border border-transparent focus:outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="text-xs text-[#86868B] block mb-1">蛋白 (g)</label>
+            <input id="inputProtein" type="number" placeholder="0" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-sm">
+          </div>
+          <div>
+            <label class="text-xs text-[#86868B] block mb-1">碳水 (g)</label>
+            <input id="inputCarbs" type="number" placeholder="0" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-sm">
+          </div>
+          <div>
+            <label class="text-xs text-[#86868B] block mb-1">脂肪 (g)</label>
+            <input id="inputFat" type="number" placeholder="0" class="w-full bg-[#F5F5F7] px-3 py-2 rounded-xl text-sm">
+          </div>
+        </div>
+      </div>
+
+      <button onclick="submitRecord()" id="submitBtn" class="w-full py-3.5 apple-btn font-semibold rounded-2xl">
+        保存记录
+      </button>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 bg-[#1D1D1F] text-white text-xs px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+  <script>
+    let selectedMeal = '午餐';
+    let editingRowIndex = null;
+    let editingDateStr = null;
+    let ringChart = null;
+    let trendChart = null;
+    let cachedRows = [];
+
+    let config = JSON.parse(localStorage.getItem('calory_app_cfg_v1')) || {
+      url: '',
+      token: '',
+      users: ['我', '搭子', '家人'],
+      currentUser: '我',
+      targetCal: 1800,
+      targetProtein: 120,
+      targetCarbs: 200,
+      targetFat: 60
+    };
+
+    const AVATARS = ['🐼', '🦊', '🐨', '🐯', '🐰', '🦁', '🐸', '🐧'];
+
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    function normalizeDate(dateInput) {
+      const d = new Date(dateInput);
+      if (isNaN(d.getTime())) return String(dateInput).trim();
+      return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    window.onload = () => {
+      const options = { month: 'long', day: 'numeric', weekday: 'long' };
+      document.getElementById('currentDateDisplay').innerText = new Date().toLocaleDateString('zh-CN', options);
+      
+      document.addEventListener('click', (e) => {
+        const menu = document.getElementById('userPopover');
+        const trigger = document.getElementById('avatarTrigger');
+        if (!menu.contains(e.target) && !trigger.contains(e.target)) {
+          menu.classList.add('hidden');
+        }
+      });
+
+      renderUserIdentity();
+      initCharts();
+      fetchData();
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg;
+      t.classList.remove('opacity-0');
+      setTimeout(() => t.classList.add('opacity-0'), 2400);
+    }
+
+    function switchTab(tabName) {
+      ['home', 'rank', 'trend', 'settings'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        document.getElementById(`nav-${t}`).className = 'nav-item flex flex-col items-center gap-0.5 text-[#86868B]';
+      });
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.getElementById(`nav-${tabName}`).className = 'nav-item flex flex-col items-center gap-0.5 text-[#0071E3]';
+
+      if (tabName === 'settings') {
+        document.getElementById('cfgUsers').value = (config.users || ['我']).join(', ');
+        document.getElementById('cfgUrl').value = config.url;
+        document.getElementById('cfgToken').value = config.token;
+        document.getElementById('cfgCal').value = config.targetCal;
+        document.getElementById('cfgProtein').value = config.targetProtein;
+        document.getElementById('cfgCarbs').value = config.targetCarbs;
+        document.getElementById('cfgFat').value = config.targetFat;
+      }
+      if (tabName === 'trend' && trendChart) trendChart.resize();
+    }
+
+    function toggleUserMenu(e) { e.stopPropagation(); document.getElementById('userPopover').classList.toggle('hidden'); }
+    function closeUserMenu() { document.getElementById('userPopover').classList.add('hidden'); }
+
+    function renderUserIdentity() {
+      if (!config.users || config.users.length === 0) config.users = ['我'];
+      if (!config.users.includes(config.currentUser)) config.currentUser = config.users[0];
+
+      const currentIdx = config.users.indexOf(config.currentUser);
+      document.getElementById('heroUserName').innerText = config.currentUser;
+      document.getElementById('headerAvatar').innerText = AVATARS[currentIdx % AVATARS.length];
+      document.getElementById('trendUserLabel').innerText = config.currentUser;
+      document.getElementById('modalUserBadge').innerText = config.currentUser;
+
+      document.getElementById('popoverUserList').innerHTML = config.users.map((u, idx) => {
+        const isActive = u === config.currentUser;
+        return `
+          <button onclick="switchUser('${u}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition ${
+            isActive ? 'bg-blue-50 text-[#0071E3]' : 'text-[#1D1D1F] hover:bg-slate-50'
+          }">
+            <span class="flex items-center gap-2"><span>${AVATARS[idx % AVATARS.length]}</span><span>${u}</span></span>
+            ${isActive ? '<span>✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function switchUser(userName) {
+      config.currentUser = userName;
+      localStorage.setItem('calory_app_cfg_v1', JSON.stringify(config));
+      closeUserMenu();
+      renderUserIdentity();
+      renderAll(cachedRows);
+      showToast(`Hi, ${userName}！已切换并记住身份`);
+    }
+
+    function copyPrompt() {
+      const promptText = `请估算这顿饭的热量和三大营养素，严格按照以下格式输出一行纯文本，不要任何多余解释：\n餐别 | 食物名称 | 热量数字 | 蛋白质数字 | 碳水数字 | 脂肪数字\n例如：午餐 | 鸡胸肉沙拉 | 420 | 35 | 22 | 16`;
+      navigator.clipboard.writeText(promptText).then(() => showToast('已复制 AI 提问指令'));
+    }
+
+    function parseAndFill() {
+      const raw = document.getElementById('aiPasteInput').value.trim();
+      if (!raw) return showToast('请先粘贴 AI 回复的文本');
+      const parts = raw.split(/[|｜]/).map(s => s.trim());
+      if (parts.length < 3) return showToast('格式不符，至少需要：餐别 | 食物 | 热量');
+
+      editingRowIndex = null;
+      document.getElementById('modalTitle').innerHTML = `记一笔 · <span class="text-[#0071E3]">${config.currentUser}</span>`;
+      selectMeal(parts[0] || '午餐');
+      document.getElementById('inputFood').value = parts[1] || 'AI 识别餐食';
+      document.getElementById('inputCal').value = parseFloat(parts[2]) || 0;
+      document.getElementById('inputProtein').value = parseFloat(parts[3]) || 0;
+      document.getElementById('inputCarbs').value = parseFloat(parts[4]) || 0;
+      document.getElementById('inputFat').value = parseFloat(parts[5]) || 0;
+      document.getElementById('inputExercise').value = 0;
+
+      document.getElementById('aiPasteInput').value = '';
+      document.getElementById('addModal').classList.remove('hidden');
+    }
+
+    async function fetchData() {
+      const badge = document.getElementById('statusBadge');
+      if (!config.url || !config.token) {
+        badge.innerText = '演示';
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium';
+        if (cachedRows.length === 0) cachedRows = getDemoData();
+        renderAll(cachedRows);
+        return;
+      }
+
+      badge.innerText = '同步中';
+      try {
+        const res = await fetch(`${config.url}?token=${encodeURIComponent(config.token)}`);
+        const json = await res.json();
+        if (json.error) {
+          showToast(json.error);
+          badge.innerText = '暗号错';
+          return;
+        }
+        badge.innerText = '已同步';
+        badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium';
+        cachedRows = json.data || [];
+
+        cachedRows.forEach(item => {
+          const u = item.values[8] ? String(item.values[8]).trim() : '';
+          if (u && !config.users.includes(u)) config.users.push(u);
+        });
+        renderUserIdentity();
+        renderAll(cachedRows);
+      } catch (e) {
+        showToast('同步失败，请检查设置中的接口');
+        badge.innerText = '离线';
+      }
+    }
+
+    function openAddModal() {
+      editingRowIndex = null;
+      editingDateStr = null;
+      document.getElementById('modalTitle').innerHTML = `记一笔 · <span class="text-[#0071E3]">${config.currentUser}</span>`;
+      ['inputFood', 'inputCal', 'inputProtein', 'inputCarbs', 'inputFat', 'inputExercise'].forEach(id => document.getElementById(id).value = '');
+      selectMeal('午餐');
+      document.getElementById('addModal').classList.remove('hidden');
+    }
+
+    function openEditModal(rowIndex) {
+      const target = cachedRows.find(item => item.rowIndex === rowIndex);
+      if (!target) return;
+      const v = target.values;
+      editingRowIndex = rowIndex;
+      editingDateStr = normalizeDate(v[0]);
+
+      document.getElementById('modalTitle').innerHTML = `修改记录 · <span class="text-[#0071E3]">${config.currentUser}</span>`;
+      selectMeal(v[1] || '午餐');
+      document.getElementById('inputFood').value = v[2] || '';
+      document.getElementById('inputCal').value = v[3] || 0;
+      document.getElementById('inputProtein').value = v[4] || 0;
+      document.getElementById('inputCarbs').value = v[5] || 0;
+      document.getElementById('inputFat').value = v[6] || 0;
+      document.getElementById('inputExercise').value = v[7] || 0;
+      document.getElementById('addModal').classList.remove('hidden');
+    }
+
+    function closeAddModal() { document.getElementById('addModal').classList.add('hidden'); }
+
+    async function submitRecord() {
+      const isEdit = editingRowIndex !== null;
+      const payload = {
+        action: isEdit ? 'update' : 'add',
+        rowIndex: editingRowIndex,
+        token: config.token,
+        date: isEdit ? editingDateStr : getTodayStr(),
+        meal: selectedMeal,
+        food: document.getElementById('inputFood').value.trim() || '日常记录',
+        calories: Number(document.getElementById('inputCal').value) || 0,
+        protein: Number(document.getElementById('inputProtein').value) || 0,
+        carbs: Number(document.getElementById('inputCarbs').value) || 0,
+        fat: Number(document.getElementById('inputFat').value) || 0,
+        exercise: Number(document.getElementById('inputExercise').value) || 0,
+        user: config.currentUser
+      };
+
+      if (!config.url || !config.token) {
+        const newArr = [payload.date, payload.meal, payload.food, payload.calories, payload.protein, payload.carbs, payload.fat, payload.exercise, payload.user];
+        if (isEdit) {
+          const idx = cachedRows.findIndex(r => r.rowIndex === editingRowIndex);
+          if (idx !== -1) cachedRows[idx].values = newArr;
+        } else {
+          cachedRows.push({ rowIndex: Date.now(), values: newArr });
+        }
+        closeAddModal();
+        renderAll(cachedRows);
+        return showToast(isEdit ? '演示：已修改' : '演示：已添加');
+      }
+
+      const btn = document.getElementById('submitBtn');
+      btn.innerText = '正在保存...';
+      btn.disabled = true;
+
+      try {
+        await fetch(config.url, { method: 'POST', body: JSON.stringify(payload) });
+        showToast(isEdit ? '✅ 修改已同步' : '✅ 已保存');
+        closeAddModal();
+        fetchData();
+      } catch (e) {
+        showToast('保存失败，请重试');
+      } finally {
+        btn.innerText = '保存记录';
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteRecord(rowIndex, foodName) {
+      if (!confirm(`确定要删除「${foodName}」这条记录吗？`)) return;
+
+      if (!config.url || !config.token) {
+        cachedRows = cachedRows.filter(r => r.rowIndex !== rowIndex);
+        renderAll(cachedRows);
+        return showToast('演示：已删除');
+      }
+
+      showToast('正在删除...');
+      try {
+        await fetch(config.url, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'delete', rowIndex: rowIndex, token: config.token })
+        });
+        showToast('🗑️ 已删除');
+        fetchData();
+      } catch (e) {
+        showToast('删除失败');
+      }
+    }
+
+    function renderAll(rows) {
+      const today = getTodayStr();
+      const defaultUser = config.users[0] || '我';
+      const userStats = {};
+
+      config.users.forEach((u, idx) => {
+        userStats[u] = { name: u, avatar: AVATARS[idx % AVATARS.length], intake: 0, exercise: 0, count: 0 };
+      });
+
+      let intake = 0, exercise = 0, protein = 0, carbs = 0, fat = 0;
+      const todayRecords = [];
+      const dailyMap = {};
+
+      rows.forEach(item => {
+        const r = item.values;
+        const dStr = normalizeDate(r[0]);
+        const cal = Number(r[3]) || 0;
+        const p = Number(r[4]) || 0;
+        const c = Number(r[5]) || 0;
+        const f = Number(r[6]) || 0;
+        const ex = Number(r[7]) || 0;
+        const rowUser = (r[8] && String(r[8]).trim()) ? String(r[8]).trim() : defaultUser;
+
+        if (dStr === today) {
+          if (!userStats[rowUser]) {
+            userStats[rowUser] = { name: rowUser, avatar: '👤', intake: 0, exercise: 0, count: 0 };
+          }
+          userStats[rowUser].intake += cal;
+          userStats[rowUser].exercise += ex;
+          userStats[rowUser].count += 1;
+        }
+
+        if (rowUser === config.currentUser) {
+          dailyMap[dStr] = (dailyMap[dStr] || 0) + (cal - ex);
+          if (dStr === today) {
+            intake += cal;
+            protein += p;
+            carbs += c;
+            fat += f;
+            exercise += ex;
+            todayRecords.push({ rowIndex: item.rowIndex, meal: r[1], food: r[2], cal, p, c, f, ex });
+          }
+        }
+      });
+
+      const netCal = intake - exercise;
+      const remain = Math.max(0, config.targetCal - netCal);
+      document.getElementById('remainingCal').innerText = remain.toLocaleString();
+      document.getElementById('intakeCal').innerText = intake;
+      document.getElementById('exerciseCal').innerText = exercise;
+
+      const pct = Math.min(100, Math.max(0, Math.round((netCal / config.targetCal) * 100)));
+      document.getElementById('percentText').innerText = `${pct}%`;
+
+      document.getElementById('carbsVal').innerText = Math.round(carbs);
+      document.getElementById('carbsTarget').innerText = config.targetCarbs;
+      document.getElementById('carbsBar').style.width = `${Math.min(100, (carbs / config.targetCarbs) * 100)}%`;
+
+      document.getElementById('proteinVal').innerText = Math.round(protein);
+      document.getElementById('proteinTarget').innerText = config.targetProtein;
+      document.getElementById('proteinBar').style.width = `${Math.min(100, (protein / config.targetProtein) * 100)}%`;
+
+      document.getElementById('fatVal').innerText = Math.round(fat);
+      document.getElementById('fatTarget').innerText = config.targetFat;
+      document.getElementById('fatBar').style.width = `${Math.min(100, (fat / config.targetFat) * 100)}%`;
+
+      ringChart.data.datasets[0].data = [Math.max(0, netCal), Math.max(0, config.targetCal - netCal)];
+      ringChart.update();
+
+      const listEl = document.getElementById('mealList');
+      document.getElementById('recordCount').innerText = `${todayRecords.length} 笔`;
+      if (todayRecords.length === 0) {
+        listEl.innerHTML = `<div class="apple-card p-8 text-center text-xs text-[#86868B]">今天还没有记录，点底部 <b>+</b> 号开始吧</div>`;
+      } else {
+        const icons = { '早餐': '🌅', '午餐': '☀️', '晚餐': '🌙', '加餐': '🍎' };
+        listEl.innerHTML = todayRecords.map(item => `
+          <div class="apple-card p-3.5 flex justify-between items-center">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-[#F5F5F7] flex items-center justify-center text-base shrink-0">
+                ${icons[item.meal] || '🍽️'}
+              </div>
+              <div class="truncate">
+                <p class="text-xs font-semibold text-[#1D1D1F] truncate">${item.food}</p>
+                <p class="text-[11px] text-[#86868B] mt-0.5">${item.meal} · 碳${item.c} 蛋${item.p} 脂${item.f}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0 ml-2">
+              <div class="text-right">
+                ${item.cal > 0 ? `<span class="text-xs font-bold text-[#1D1D1F]">+${item.cal}</span>` : ''}
+                ${item.ex > 0 ? `<span class="block text-xs font-bold text-emerald-600">-${item.ex}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1 pl-1.5 border-l border-slate-100">
+                <button onclick="openEditModal(${item.rowIndex})" class="p-1.5 text-[#86868B] hover:text-[#0071E3] rounded-lg" title="修改">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                </button>
+                <button onclick="deleteRecord(${item.rowIndex}, '${item.food.replace(/'/g, "\\'")}')" class="p-1.5 text-[#86868B] hover:text-rose-500 rounded-lg" title="删除">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const sortedUsers = Object.values(userStats).sort((a, b) => {
+        if (a.count === 0 && b.count > 0) return 1;
+        if (b.count === 0 && a.count > 0) return -1;
+        return (b.exercise * 2 - (b.intake - b.exercise)) - (a.exercise * 2 - (a.intake - a.exercise));
+      });
+      const medals = ['🥇', '🥈', '🥉'];
+      document.getElementById('leaderboardList').innerHTML = sortedUsers.map((u, i) => {
+        const net = u.intake - u.exercise;
+        const ratio = Math.min(100, Math.max(0, Math.round((net / config.targetCal) * 100)));
+        const rankIcon = u.count > 0 ? (medals[i] || `<span class="text-xs font-bold text-[#86868B]">${i + 1}</span>`) : '<span class="text-xs text-slate-300">-</span>';
+        return `
+          <div onclick="switchUser('${u.name}'); switchTab('home');" class="cursor-pointer p-3.5 rounded-2xl bg-[#F5F5F7] hover:bg-blue-50/50 transition flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-5 text-center text-base">${rankIcon}</div>
+              <div class="w-9 h-9 rounded-full bg-white shadow-2xs flex items-center justify-center text-lg">${u.avatar}</div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-[#1D1D1F]">${u.name}</span>
+                  <span class="text-[10px] text-[#86868B]">${u.count > 0 ? `${u.count}笔` : '未打卡'}</span>
+                </div>
+                <div class="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1.5">
+                  <div class="h-full ${net > config.targetCal ? 'bg-rose-400' : 'bg-[#0071E3]'} rounded-full" style="width: ${ratio}%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="text-xs font-bold text-[#1D1D1F]">${net} kcal</span>
+              ${u.exercise > 0 ? `<span class="block text-[10px] font-semibold text-emerald-600">运动 -${u.exercise}</span>` : `<span class="block text-[10px] text-[#86868B]">预算 ${ratio}%</span>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const last7Days = [], last7Values = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const key = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+        last7Days.push(`${d.getMonth() + 1}/${d.getDate()}`);
+        last7Values.push(dailyMap[key] || 0);
+      }
+      trendChart.data.labels = last7Days;
+      trendChart.data.datasets[0].data = last7Values;
+      trendChart.update();
+    }
+
+    function initCharts() {
+      ringChart = new Chart(document.getElementById('calorieRing').getContext('2d'), {
+        type: 'doughnut',
+        data: { datasets: [{ data: [0, 1800], backgroundColor: ['#0071E3', '#E5E5EA'], borderWidth: 0, borderRadius: 10 }] },
+        options: { cutout: '78%', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } } }
+      });
+
+      trendChart = new Chart(document.getElementById('trendChart').getContext('2d'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: '#0071E3', borderRadius: 6, barThickness: 18 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { display: false, beginAtZero: true } } }
+      });
+    }
+
+    function selectMeal(meal) {
+      selectedMeal = meal;
+      document.querySelectorAll('.meal-btn').forEach(btn => {
+        btn.className = btn.innerText.includes(meal)
+          ? 'meal-btn py-2 rounded-xl text-xs font-semibold border border-[#0071E3] bg-blue-50 text-[#0071E3]'
+          : 'meal-btn py-2 rounded-xl text-xs font-semibold border border-slate-200 text-[#86868B]';
+      });
+    }
+
+    function saveSettings() {
+      const parsedUsers = document.getElementById('cfgUsers').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      config = {
+        url: document.getElementById('cfgUrl').value.trim(),
+        token: document.getElementById('cfgToken').value.trim(),
+        users: parsedUsers.length > 0 ? parsedUsers : ['我'],
+        currentUser: parsedUsers.includes(config.currentUser) ? config.currentUser : (parsedUsers[0] || '我'),
+        targetCal: Number(document.getElementById('cfgCal').value) || 1800,
+        targetProtein: Number(document.getElementById('cfgProtein').value) || 120,
+        targetCarbs: Number(document.getElementById('cfgCarbs').value) || 200,
+        targetFat: Number(document.getElementById('cfgFat').value) || 60
+      };
+      localStorage.setItem('calory_app_cfg_v1', JSON.stringify(config));
+      renderUserIdentity();
+      showToast('已保存');
+      switchTab('home');
+      fetchData();
+    }
+
+    function getDemoData() {
+      const today = getTodayStr();
+      return [
+        { rowIndex: 2, values: [today, '早餐', '全麦三明治', 340, 18, 42, 10, 0, '我'] },
+        { rowIndex: 3, values: [today, '午餐', '香煎三文鱼糙米饭', 580, 36, 55, 22, 0, '我'] },
+        { rowIndex: 4, values: [today, '加餐', '夜跑 4 公里', 0, 0, 0, 0, 260, '我'] },
+        { rowIndex: 5, values: [today, '午餐', '鸡胸肉凯撒沙拉', 420, 38, 18, 19, 0, '搭子'] },
+        { rowIndex: 6, values: [today, '加餐', '燃脂操 30 分钟', 0, 0, 0, 0, 310, '搭子'] }
+      ];
+    }
+  </script>
+</body>
+</html>
