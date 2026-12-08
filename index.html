@@ -452,7 +452,7 @@
       const list = document.getElementById('myRecordsList');
       list.innerHTML = myToday.length === 0
         ? `<div class="card p-6 text-center text-xs text-slate-400">今天还没有记录，点击下方按钮添加</div>`
-        : myToday.map(r => r.meal === '运动消耗' ? `
+        : [...myToday].reverse().map(r => r.meal === '运动消耗' ? `
           <div class="card p-4 flex justify-between items-center border-l-4 border-l-emerald-500">
             <div>
               <div class="flex items-center gap-1.5">
